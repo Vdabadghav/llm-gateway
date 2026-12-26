@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push: {branches: [main]}
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Unit and integration tests
+        run: python -m pytest -q
+      - name: Semantic cache calibration must admit zero false hits
+        # A regression here means the cache can serve a wrong answer, which is
+        # a correctness failure, so it gates the build rather than printing a
+        # number into a log nobody reads.
+        run: |
+          python bench/calibrate_semantic_cache.py | tee /tmp/cal.txt
+          python - <<'PY'
+          import re, sys
+          text = open("/tmp/cal.txt").read()
+          guard = text.split("with discriminator guard:")[1]
+          row = [l for l in guard.splitlines() if l.strip().startswith("0.93")][0]
+          false_hits = int(row.split()[2])
+          print(f"false hits at the default threshold: {false_hits}")
+          sys.exit(1 if false_hits else 0)
+          PY
+
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Load smoke test with latency gate
+        run: |
+          GATEWAY_MYSQL_ENABLED=false python -m uvicorn gateway.app:app \
+            --host 127.0.0.1 --port 8080 --log-level warning --no-access-log &
+          for _ in $(seq 1 50); do curl -sf localhost:8080/healthz && break; sleep 0.2; done
+          python bench/loadgen.py --duration 15 --concurrency 32 --warmup 2 \
+            --label ci --json-out /tmp/ci.json
+          python - <<'PY'
+          import json, sys
+          r = json.load(open("/tmp/ci.json"))
+          checks = {
+              "success rate >= 99%": r["success_rate"] >= 0.99,
+              "gateway p99 < 500 ms": (r["server_latency_ms"].get("p99") or 1e9) < 500,
+              "no shedding": (r["admission"].get("shed_total") or 0) == 0,
+          }
+          for name, ok in checks.items():
+              print(("PASS " if ok else "FAIL ") + name)
+          sys.exit(0 if all(checks.values()) else 1)
+          PY
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the runtime image
+        run: docker build -t llm-gateway:ci .
+      - name: Container must come up healthy
+        run: |
+          docker run -d --name gw -p 8080:8080 -e GATEWAY_MYSQL_ENABLED=false llm-gateway:ci
+          for _ in $(seq 1 60); do curl -sf localhost:8080/healthz && ok=1 && break; sleep 1; done
+          [ "${ok:-0}" = 1 ] || { docker logs gw; exit 1; }
+          curl -sf localhost:8080/v1/chat/completions -H 'X-API-Key: demo-key-acme' \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"chat-default","messages":[{"role":"user","content":"ci probe"}]}' >/dev/null
+          docker rm -f gw

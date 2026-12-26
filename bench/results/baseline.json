@@ -1,0 +1,72 @@
+{
+  "label": "baseline (cache bypassed)",
+  "config": {
+    "url": "http://127.0.0.1:8080",
+    "api_key": "demo-key-acme",
+    "model": "chat-default",
+    "concurrency": 48,
+    "duration": 30.0,
+    "pool": 200,
+    "zipf": 1.2,
+    "paraphrase_rate": 0.25,
+    "unique_rate": 0.5,
+    "max_tokens": 256,
+    "warmup": 3.0,
+    "json_out": "bench/results/baseline.json",
+    "label": "baseline (cache bypassed)",
+    "no_cache": true
+  },
+  "wall_s": 30.17,
+  "requests": 6768,
+  "rps": 224.3,
+  "rpm": 13461,
+  "success_rate": 1.0,
+  "statuses": {
+    "200": 6768
+  },
+  "client_latency_ms": {
+    "p50": 97.03,
+    "p90": 514.59,
+    "p95": 757.65,
+    "p99": 1433.32,
+    "max": 2841.19,
+    "mean": 213.34
+  },
+  "server_latency_ms": {
+    "count": 7154,
+    "p50": 60.63,
+    "p90": 80.02,
+    "p95": 82.63,
+    "p99": 84.99,
+    "max": 478.61,
+    "mean": 63.33
+  },
+  "upstream_latency_ms": {
+    "count": 7154,
+    "p50": 60.46,
+    "p90": 79.85,
+    "p95": 82.47,
+    "p99": 84.82,
+    "max": 478.44,
+    "mean": 63.16
+  },
+  "cache_tiers_observed": {
+    "none": 6768
+  },
+  "cache_hit_rate": 0.0,
+  "cache_exact_hits": 0,
+  "cache_semantic_hits": 0,
+  "cache_misses": 0,
+  "cache_lookups_in_window": 0,
+  "spend_micros": 240362,
+  "avoided_micros": 0,
+  "cost_reduction_pct": 0.0,
+  "admission": {
+    "shed_total": 0,
+    "admitted_total": 6768,
+    "wait_timeout_total": 0,
+    "capacity": 128
+  },
+  "errors_sample": [],
+  "stats_before_requests": 386
+}

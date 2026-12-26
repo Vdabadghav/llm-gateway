@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en" data-palette="#257de0,#f47230,#00b894">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway - Operations</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --page: #f9f9f9;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e7e7e7;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --seq-250: #84b9f3;
+    --seq-450: #257de0;
+    --good: #0aac23;
+    --warning: #fbb315;
+    --serious: #f18a59;
+    --critical: #dc3c3d;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-1: #191919;
+      --page: #0b0b0b;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #303030;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --series-3: #00a888;
+      --seq-250: #1757ac;
+      --seq-450: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 20px 24px 12px;
+  }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  .meta { color: var(--text-secondary); font-size: 12px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+         background: var(--good); margin-right: 5px; vertical-align: 1px; }
+  main { padding: 0 24px 40px; display: grid; gap: 16px; max-width: 1280px; }
+  .row { display: grid; gap: 16px; }
+  .cols-4 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .cols-2 { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+  .card {
+    background: var(--surface-1); border: 1px solid var(--grid);
+    border-radius: var(--radius); padding: 16px 18px;
+  }
+  .card h2 {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--text-secondary); margin: 0 0 14px;
+  }
+  .hero { font-size: 52px; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; }
+  .hero-label { color: var(--text-secondary); font-size: 12px;
+                text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .tile-label { color: var(--text-secondary); font-size: 12px; margin-bottom: 4px; }
+  .tile-value { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
+  .tile-sub { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-weight: 600; font-size: 11px; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--text-secondary);
+    padding: 0 10px 8px 0; border-bottom: 1px solid var(--grid);
+  }
+  td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px;
+    border-radius: 999px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--grid);
+  }
+  .muted { color: var(--text-secondary); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px;
+            color: var(--text-secondary); margin-top: 10px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+            margin-right: 5px; vertical-align: 0; }
+  .empty { color: var(--text-secondary); font-size: 13px; padding: 10px 0; }
+  .err { color: var(--critical); font-size: 12px; }
+  #tip {
+    position: fixed; pointer-events: none; opacity: 0; transition: opacity .1s;
+    background: var(--text-primary); color: var(--surface-1);
+    padding: 6px 9px; border-radius: 6px; font-size: 12px; white-space: nowrap;
+    z-index: 10;
+  }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  svg .val { fill: var(--text-primary); font-size: 11px;
+             font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LLM Inference Gateway</h1>
+  <span class="meta"><span class="dot" id="live-dot"></span><span id="status">connecting…</span></span>
+  <span class="meta" id="uptime"></span>
+  <span class="err" id="error"></span>
+</header>
+
+<main>
+  <div class="row cols-4">
+    <div class="card">
+      <div class="hero-label">Requests served</div>
+      <div class="hero" id="hero">0</div>
+      <div class="tile-sub" id="hero-sub">last 5 min window</div>
+    </div>
+    <div class="card">
+      <div class="tile-label">Cache hit rate</div>
+      <div class="tile-value" id="t-hit">0%</div>
+      <div class="tile-sub" id="t-hit-sub">exact 0 · semantic 0</div>
+      <svg id="spark-hit" viewBox="0 0 220 34" height="34" width="100%"
+           preserveAspectRatio="none" role="img" aria-label="Cache hit rate trend"></svg>
+    </div>
+    <div class="card">
+      <div class="tile-label">p95 latency</div>
+      <div class="tile-value" id="t-p95">0 ms</div>
+      <div class="tile-sub" id="t-p95-sub">upstream p95 0 ms</div>
+      <svg id="spark-lat" viewBox="0 0 220 34" height="34" width="100%"
+           preserveAspectRatio="none" role="img" aria-label="p95 latency trend"></svg>
+    </div>
+    <div class="card">
+      <div class="tile-label">Spend avoided by cache</div>
+      <div class="tile-value" id="t-saved">$0.00</div>
+      <div class="tile-sub" id="t-saved-sub">of $0.00 gross</div>
+    </div>
+  </div>
+
+  <div class="row cols-2">
+    <div class="card">
+      <h2>Gateway latency percentiles</h2>
+      <svg id="chart-lat" viewBox="0 0 440 180" width="100%" role="img"
+           aria-label="Gateway latency percentiles"></svg>
+      <div class="legend"><span><span class="swatch" style="background:var(--seq-450)"></span>End-to-end, including cache hits</span></div>
+    </div>
+    <div class="card">
+      <h2>Admission control</h2>
+      <svg id="chart-adm" viewBox="0 0 440 180" width="100%" role="img"
+           aria-label="Admission control saturation"></svg>
+      <div class="legend">
+        <span><span class="swatch" style="background:var(--series-1)"></span>In flight</span>
+        <span><span class="swatch" style="background:var(--series-2)"></span>Waiting</span>
+        <span><span class="swatch" style="background:var(--series-3)"></span>Shed</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="row cols-2">
+    <div class="card">
+      <h2>Upstream health</h2>
+      <table id="breakers"><thead><tr>
+        <th>Deployment</th><th>State</th><th class="num">Calls</th>
+        <th class="num">Fails</th><th class="num">EWMA ms</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Tenant usage</h2>
+      <table id="tenants"><thead><tr>
+        <th>Tenant</th><th class="num">Reqs</th><th class="num">Hits</th>
+        <th class="num">Tokens</th><th class="num">Spend</th><th class="num">Avoided</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recent requests</h2>
+    <table id="recent"><thead><tr>
+      <th>Request</th><th>Tenant</th><th>Model</th><th>Served by</th>
+      <th>Cache</th><th class="num">Tokens</th><th class="num">Cost</th>
+      <th class="num">Latency</th><th class="num">Tries</th>
+    </tr></thead><tbody></tbody></table>
+  </div>
+</main>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const tip = $("tip");
+const SVG = "http://www.w3.org/2000/svg";
+
+// Rolling client-side history so the sparklines have something to draw.
+const history = { hit: [], p95: [] };
+const HISTORY_MAX = 48;
+
+const fmtInt = (n) => (n || 0).toLocaleString("en-US");
+const fmtUsd = (micros) => "$" + ((micros || 0) / 1e6).toFixed(2);
+// Per-request costs are fractions of a cent, so rounding to dollars prints
+// "$0.00" for every row and the column carries no information. Below a cent,
+// show micro-dollars with their unit instead.
+const fmtCost = (micros) => {
+  const m = micros || 0;
+  if (m === 0) return "0";
+  if (m < 10000) return m.toLocaleString("en-US") + " \u00B5$";
+  return "$" + (m / 1e6).toFixed(2);
+};
+const compact = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M"
+                     : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : fmtInt(n);
+
+function el(tag, attrs, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function showTip(evt, html) {
+  tip.textContent = html;
+  tip.style.opacity = "1";
+  const pad = 12;
+  tip.style.left = Math.min(evt.clientX + pad, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = (evt.clientY - tip.offsetHeight - pad) + "px";
+}
+function hideTip() { tip.style.opacity = "0"; }
+
+function bindTip(node, label) {
+  node.addEventListener("mousemove", (e) => showTip(e, label));
+  node.addEventListener("mouseleave", hideTip);
+}
+
+/* ---------- sparkline: 2px line, de-emphasis hue, current point accented ---- */
+function sparkline(svg, values, format) {
+  svg.replaceChildren();
+  if (values.length < 2) return;
+  const W = 220, H = 34, pad = 3;
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const span = (hi - lo) || 1;
+  const x = (i) => pad + (i / (values.length - 1)) * (W - pad * 2);
+  const y = (v) => H - pad - ((v - lo) / span) * (H - pad * 2);
+  const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  svg.appendChild(el("path", {
+    d, fill: "none", stroke: "var(--seq-250)", "stroke-width": 2,
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+    "vector-effect": "non-scaling-stroke"
+  }));
+  const last = values.length - 1;
+  const head = el("circle", { cx: x(last), cy: y(values[last]), r: 3, fill: "var(--seq-450)" });
+  svg.appendChild(head);
+  bindTip(svg, `now ${format(values[last])} · min ${format(lo)} · max ${format(hi)}`);
+}
+
+/* ---------- horizontal percentile bars: one measure, one hue -------------- */
+function latencyBars(svg, pcts) {
+  svg.replaceChildren();
+  // `max` is deliberately not a bar. A single outlier (703 ms against a 42 ms
+  // p50) rescales the axis and compresses every percentile to a sliver, which
+  // is the chart answering a question nobody asked. It goes in the footnote.
+  const rows = [["p50", pcts.p50], ["p90", pcts.p90], ["p95", pcts.p95], ["p99", pcts.p99]];
+  const W = 440, left = 42, right = 70, top = 14, barH = 18, gap = 18;
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  const scale = (v) => (v / max) * (W - left - right);
+
+  rows.forEach(([label, value], i) => {
+    const y = top + i * (barH + gap);
+    svg.appendChild(el("text", { x: 0, y: y + barH * 0.75 }, label));
+    // Track: a lighter step of the same ramp, so empty space still reads as scale.
+    svg.appendChild(el("rect", {
+      x: left, y, width: W - left - right, height: barH, rx: 4,
+      fill: "var(--grid)"
+    }));
+    const w = Math.max(scale(value), value > 0 ? 3 : 0);
+    if (w > 0) {
+      const bar = el("rect", { x: left, y, width: w, height: barH, rx: 4, fill: "var(--seq-450)" });
+      bindTip(bar, `${label}: ${value.toFixed(1)} ms`);
+      svg.appendChild(bar);
+    }
+    svg.appendChild(el("text", {
+      x: W - right + 8, y: y + barH * 0.75, class: "val"
+    }, `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ms`));
+  });
+  svg.appendChild(el("text", { x: 0, y: top + rows.length * (barH + gap) + 8 },
+    `n = ${fmtInt(pcts.count)} requests in window \u00B7 max ${pcts.max.toFixed(0)} ms \u00B7 mean ${pcts.mean.toFixed(1)} ms`));
+}
+
+/* ---------- admission: capacity meter + counters -------------------------- */
+function admissionChart(svg, adm) {
+  svg.replaceChildren();
+  const W = 440, left = 0, top = 8, barH = 18;
+  const cap = Math.max(adm.capacity, 1);
+  const trackW = W - 190;
+
+  svg.appendChild(el("text", { x: 0, y: top + 13 }, "Concurrency"));
+  svg.appendChild(el("rect", { x: 92, y: top, width: trackW, height: barH, rx: 4, fill: "var(--grid)" }));
+  const util = Math.min(adm.in_flight / cap, 1);
+  if (util > 0) {
+    const fill = util > 0.9 ? "var(--critical)" : util > 0.7 ? "var(--warning)" : "var(--series-1)";
+    const bar = el("rect", { x: 92, y: top, width: Math.max(trackW * util, 3), height: barH, rx: 4, fill });
+    bindTip(bar, `${adm.in_flight} of ${cap} upstream slots in use`);
+    svg.appendChild(bar);
+  }
+  svg.appendChild(el("text", { x: 92 + trackW + 8, y: top + 13, class: "val" },
+    `${adm.in_flight}/${cap}`));
+
+  const qTop = top + barH + 18;
+  const qCap = Math.max(adm.queue_max_depth, 1);
+  svg.appendChild(el("text", { x: 0, y: qTop + 13 }, "Queue depth"));
+  svg.appendChild(el("rect", { x: 92, y: qTop, width: trackW, height: barH, rx: 4, fill: "var(--grid)" }));
+  const qUtil = Math.min(adm.waiting / qCap, 1);
+  if (qUtil > 0) {
+    const bar = el("rect", { x: 92, y: qTop, width: Math.max(trackW * qUtil, 3), height: barH, rx: 4,
+                             fill: "var(--series-2)" });
+    bindTip(bar, `${adm.waiting} of ${qCap} waiting`);
+    svg.appendChild(bar);
+  }
+  svg.appendChild(el("text", { x: 92 + trackW + 8, y: qTop + 13, class: "val" },
+    `${adm.waiting}/${qCap}`));
+
+  const stats = [
+    ["Admitted", adm.admitted_total, "var(--series-1)"],
+    ["Shed", adm.shed_total, "var(--series-3)"],
+    ["Wait timeouts", adm.wait_timeout_total, "var(--series-2)"],
+  ];
+  stats.forEach(([label, value, color], i) => {
+    const y = qTop + barH + 34 + i * 24;
+    svg.appendChild(el("rect", { x: 0, y: y - 9, width: 10, height: 10, rx: 3, fill: color }));
+    svg.appendChild(el("text", { x: 18, y }, label));
+    svg.appendChild(el("text", { x: 200, y, class: "val" }, fmtInt(value)));
+  });
+}
+
+/* ---------- status pill: icon + label, never color alone ------------------ */
+function statePill(state) {
+  const map = {
+    closed:    ["✓", "healthy",  "var(--good)"],
+    half_open: ["◐", "probing",  "var(--warning)"],
+    open:      ["✕", "tripped",  "var(--critical)"],
+  };
+  const [icon, label, color] = map[state] || ["?", state, "var(--text-secondary)"];
+  const span = document.createElement("span");
+  span.className = "pill";
+  span.style.color = color;
+  span.textContent = `${icon} ${label}`;
+  return span;
+}
+
+function fillTable(tbody, rows, build) {
+  tbody.replaceChildren();
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 12; td.className = "empty";
+    td.textContent = "No traffic yet - send a request to /v1/chat/completions.";
+    tr.appendChild(td); tbody.appendChild(tr);
+    return;
+  }
+  rows.forEach((r) => tbody.appendChild(build(r)));
+}
+
+function cell(text, cls) {
+  const td = document.createElement("td");
+  if (cls) td.className = cls;
+  if (text instanceof Node) td.appendChild(text); else td.textContent = text;
+  return td;
+}
+
+function render(s) {
+  const lat = s.latency_ms, up = s.upstream_latency_ms, cache = s.cache;
+
+  $("hero").textContent = compact(lat.count);
+  $("hero-sub").textContent = `last ${Math.round(s.uptime_s < 300 ? s.uptime_s : 300)} s window`;
+  $("uptime").textContent = `uptime ${Math.floor(s.uptime_s / 60)}m ${Math.round(s.uptime_s % 60)}s`;
+
+  const hitPct = (cache.hit_rate || 0) * 100;
+  $("t-hit").textContent = hitPct.toFixed(1) + "%";
+  $("t-hit-sub").textContent =
+    `exact ${fmtInt(cache.exact_hits)} · semantic ${fmtInt(cache.semantic_hits)} · miss ${fmtInt(cache.misses)}`;
+  $("t-p95").textContent = `${lat.p95.toFixed(lat.p95 >= 100 ? 0 : 1)} ms`;
+  $("t-p95-sub").textContent = `upstream p95 ${up.p95.toFixed(0)} ms`;
+
+  let spend = 0, saved = 0, tokens = 0;
+  const tenants = Object.entries(s.meter.tenants || {});
+  tenants.forEach(([, t]) => {
+    spend += t.cost_micros; saved += t.saved_micros;
+    tokens += t.prompt_tokens + t.completion_tokens;
+  });
+  $("t-saved").textContent = fmtUsd(saved);
+  $("t-saved-sub").textContent = `of ${fmtUsd(spend + saved)} gross · ${compact(tokens)} tokens`;
+
+  history.hit.push(hitPct); history.p95.push(lat.p95);
+  if (history.hit.length > HISTORY_MAX) { history.hit.shift(); history.p95.shift(); }
+  sparkline($("spark-hit"), history.hit, (v) => v.toFixed(1) + "%");
+  sparkline($("spark-lat"), history.p95, (v) => v.toFixed(0) + " ms");
+
+  latencyBars($("chart-lat"), lat);
+  admissionChart($("chart-adm"), s.admission);
+
+  const deployments = Object.fromEntries((s.registry.deployments || []).map((d) => [d.id, d]));
+  fillTable($("breakers").tBodies[0], s.breakers || [], (b) => {
+    const d = deployments[b.name] || {};
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(b.name, "mono"));
+    tr.appendChild(cell(statePill(b.state)));
+    tr.appendChild(cell(fmtInt(d.calls), "num"));
+    tr.appendChild(cell(fmtInt(d.failures), "num"));
+    tr.appendChild(cell(d.ewma_latency_ms != null ? d.ewma_latency_ms.toFixed(0) : "-", "num"));
+    return tr;
+  });
+
+  fillTable($("tenants").tBodies[0], tenants, ([id, t]) => {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(id, "mono"));
+    tr.appendChild(cell(fmtInt(t.requests), "num"));
+    tr.appendChild(cell(fmtInt(t.cache_hits), "num"));
+    tr.appendChild(cell(compact(t.prompt_tokens + t.completion_tokens), "num"));
+    tr.appendChild(cell(fmtUsd(t.cost_micros), "num"));
+    tr.appendChild(cell(fmtUsd(t.saved_micros), "num"));
+    return tr;
+  });
+
+  fillTable($("recent").tBodies[0], s.recent || [], (r) => {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(r.request_id.replace("req_", "").slice(0, 8), "mono"));
+    tr.appendChild(cell(r.tenant_id));
+    tr.appendChild(cell(r.model_requested, "mono"));
+    tr.appendChild(cell(r.deployment_id || "-", "mono"));
+    const tier = document.createElement("span");
+    tier.className = r.cache_tier === "none" ? "muted" : "";
+    tier.textContent = r.cache_tier === "none" ? "miss"
+      : r.cache_tier === "semantic" ? `semantic ${(r.similarity * 100).toFixed(1)}%` : "exact";
+    tr.appendChild(cell(tier));
+    tr.appendChild(cell(fmtInt(r.prompt_tokens + r.completion_tokens), "num"));
+    tr.appendChild(cell(fmtCost(r.cost_micros), "num"));
+    tr.appendChild(cell(`${r.latency_ms.toFixed(1)} ms`, "num"));
+    tr.appendChild(cell(fmtInt(r.attempts), "num"));
+    return tr;
+  });
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/admin/stats", { cache: "no-store" });
+    if (!res.ok) throw new Error(`stats returned ${res.status}`);
+    render(await res.json());
+    $("status").textContent = "live";
+    $("live-dot").style.background = "var(--good)";
+    $("error").textContent = "";
+  } catch (err) {
+    $("status").textContent = "disconnected";
+    $("live-dot").style.background = "var(--critical)";
+    $("error").textContent = String(err.message || err);
+  }
+}
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Full stack: gateway + MySQL + Redis. `docker compose up` is the only setup
+# step needed to see metering and the shared cache working.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpw
+      MYSQL_DATABASE: llm_gateway
+      MYSQL_USER: gateway
+      MYSQL_PASSWORD: gateway
+    ports: ["3306:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # *.sql in this directory runs once, in lexical order, on first boot.
+      - ./sql/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./sql/002_seed.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ugateway", "-pgateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      GATEWAY_MYSQL_ENABLED: "true"
+      GATEWAY_MYSQL_HOST: mysql
+      GATEWAY_MYSQL_USER: gateway
+      GATEWAY_MYSQL_PASSWORD: gateway
+      GATEWAY_MYSQL_DB: llm_gateway
+      GATEWAY_CACHE_BACKEND: redis
+      GATEWAY_RATELIMIT_BACKEND: redis
+      GATEWAY_REDIS_URL: redis://redis:6379/0
+      GATEWAY_LOG_LEVEL: INFO
+      # Uncomment to route to a real upstream instead of the mock providers:
+      # OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+volumes:
+  mysql-data:
